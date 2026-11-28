@@ -15,7 +15,7 @@ public static class HostLinkCodec
 
     public static byte[] CreateWrs(string address, IReadOnlyList<long> values, HostLinkDataFormat format = HostLinkDataFormat.UInt16)
     {
-        ArgumentNullException.ThrowIfNull(values);
+        if (values is null) throw new ArgumentNullException(nameof(values));
         var device = ValidateRequest(address, values.Count, format);
         var command = new StringBuilder($"WRS {device}{Suffix(format)} {values.Count.ToString(CultureInfo.InvariantCulture)}");
         foreach (var value in values)
@@ -38,7 +38,7 @@ public static class HostLinkCodec
         return Encoding.ASCII.GetBytes(command.ToString());
     }
 
-    public static long[] ParseRds(ReadOnlySpan<byte> response, int count, HostLinkDataFormat format = HostLinkDataFormat.UInt16)
+    public static long[] ParseRds(byte[] response, int count, HostLinkDataFormat format = HostLinkDataFormat.UInt16)
     {
         ValidateCount(count, format);
         var text = ResponseBody(response);
@@ -63,7 +63,7 @@ public static class HostLinkCodec
                 HostLinkDataFormat.Hex16 => 4,
                 _ => throw new ArgumentOutOfRangeException(nameof(format))
             };
-            var digits = signed && field.Length > 0 ? field.AsSpan(1) : field.AsSpan();
+            var digits = signed && field.Length > 0 ? field.Substring(1) : field;
             var validDigits = format == HostLinkDataFormat.Hex16
                 ? IsHexadecimal(digits)
                 : IsDecimal(digits);
@@ -83,7 +83,7 @@ public static class HostLinkCodec
         return values;
     }
 
-    public static void ParseWrs(ReadOnlySpan<byte> response)
+    public static void ParseWrs(byte[] response)
     {
         var body = ResponseBody(response);
         if (body != "OK")
@@ -92,21 +92,23 @@ public static class HostLinkCodec
         }
     }
 
-    private static string ResponseBody(ReadOnlySpan<byte> response)
+    private static string ResponseBody(byte[] response)
     {
+        if (response is null) throw new ArgumentNullException(nameof(response));
+        var bodyLength = response.Length - 2;
         if (response.Length < 3 || response.Length > MaximumResponseBytes
-            || response[^2] != (byte)'\r' || response[^1] != (byte)'\n')
+            || response[bodyLength] != (byte)'\r' || response[bodyLength + 1] != (byte)'\n')
         {
             throw new HostLinkProtocolException("PLC response must be a bounded ASCII frame ending in CRLF.");
         }
-        foreach (var value in response[..^2])
+        for (var index = 0; index < bodyLength; index++)
         {
-            if (value is < 0x20 or > 0x7E)
+            if (response[index] is < 0x20 or > 0x7E)
             {
                 throw new HostLinkProtocolException("PLC response contains a non-ASCII or unexpected control byte.");
             }
         }
-        var body = Encoding.ASCII.GetString(response[..^2]);
+        var body = Encoding.ASCII.GetString(response, 0, bodyLength);
         if (body.Length == 2 && body[0] == 'E' && body[1] is >= '0' and <= '9')
         {
             throw new HostLinkPlcException(body);
@@ -128,7 +130,7 @@ public static class HostLinkCodec
 
     private static void ValidateCount(int count, HostLinkDataFormat format)
     {
-        if (!Enum.IsDefined(format))
+        if (!Enum.IsDefined(typeof(HostLinkDataFormat), format))
         {
             throw new ArgumentOutOfRangeException(nameof(format));
         }
@@ -163,9 +165,9 @@ public static class HostLinkCodec
     private static string Signed(long value, int width) =>
         (value < 0 ? "-" : "+") + Math.Abs(value).ToString($"D{width}", CultureInfo.InvariantCulture);
 
-    private static bool IsDecimal(ReadOnlySpan<char> value)
+    private static bool IsDecimal(string value)
     {
-        if (value.IsEmpty) return false;
+        if (value.Length == 0) return false;
         foreach (var character in value)
         {
             if (character is < '0' or > '9') return false;
@@ -173,9 +175,9 @@ public static class HostLinkCodec
         return true;
     }
 
-    private static bool IsHexadecimal(ReadOnlySpan<char> value)
+    private static bool IsHexadecimal(string value)
     {
-        if (value.IsEmpty) return false;
+        if (value.Length == 0) return false;
         foreach (var character in value)
         {
             if (character is not (>= '0' and <= '9' or >= 'A' and <= 'F')) return false;

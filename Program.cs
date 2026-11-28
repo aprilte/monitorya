@@ -3,7 +3,11 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
-var builder = WebApplication.CreateBuilder(args);
+// A published exe carries wwwroot beside it; use that folder even when launched from elsewhere.
+var publishedRoot = AppContext.BaseDirectory;
+var builder = Directory.Exists(Path.Combine(publishedRoot, "wwwroot"))
+    ? WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = publishedRoot })
+    : WebApplication.CreateBuilder(args);
 var dataDirectory = Environment.GetEnvironmentVariable("MONITORYA_DATA_DIR")
     ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "monitorya");
 Directory.CreateDirectory(dataDirectory);

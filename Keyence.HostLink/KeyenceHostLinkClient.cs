@@ -6,8 +6,7 @@ public sealed class KeyenceHostLinkClient
 
     public KeyenceHostLinkClient(IHostLinkTransport transport)
     {
-        ArgumentNullException.ThrowIfNull(transport);
-        _transport = transport;
+        _transport = transport ?? throw new ArgumentNullException(nameof(transport));
     }
 
     public async Task<long[]> ReadAsync(

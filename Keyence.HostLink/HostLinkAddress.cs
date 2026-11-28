@@ -5,7 +5,21 @@ namespace Keyence.HostLink;
 
 public sealed class HostLinkAddress
 {
-    private sealed record DeviceDefinition(int Maximum, bool Hexadecimal = false, bool Relay = false, bool ChannelNumber = false);
+    private sealed class DeviceDefinition
+    {
+        public DeviceDefinition(int maximum, bool hexadecimal = false, bool relay = false, bool channelNumber = false)
+        {
+            Maximum = maximum;
+            Hexadecimal = hexadecimal;
+            Relay = relay;
+            ChannelNumber = channelNumber;
+        }
+
+        public int Maximum { get; }
+        public bool Hexadecimal { get; }
+        public bool Relay { get; }
+        public bool ChannelNumber { get; }
+    }
 
     // These are the largest ranges in the supplied manual, not a claim of support on every CPU.
     private static readonly IReadOnlyDictionary<string, DeviceDefinition> Devices =
@@ -15,20 +29,20 @@ public sealed class HostLinkAddress
             ["EM"] = new(65534),
             ["FM"] = new(32767),
             ["ZF"] = new(524287),
-            ["W"] = new(0x7FFF, Hexadecimal: true),
+            ["W"] = new(0x7FFF, hexadecimal: true),
             ["TM"] = new(511),
             ["CM"] = new(7599),
             ["VM"] = new(589823),
-            ["R"] = new(199915, Relay: true, ChannelNumber: true),
-            ["MR"] = new(399915, Relay: true, ChannelNumber: true),
-            ["LR"] = new(99915, Relay: true, ChannelNumber: true),
-            ["CR"] = new(8915, Relay: true, ChannelNumber: true),
-            ["B"] = new(0x7FFF, Hexadecimal: true, Relay: true),
-            ["VB"] = new(0xF9FF, Hexadecimal: true, Relay: true)
+            ["R"] = new(199915, relay: true, channelNumber: true),
+            ["MR"] = new(399915, relay: true, channelNumber: true),
+            ["LR"] = new(99915, relay: true, channelNumber: true),
+            ["CR"] = new(8915, relay: true, channelNumber: true),
+            ["B"] = new(0x7FFF, hexadecimal: true, relay: true),
+            ["VB"] = new(0xF9FF, hexadecimal: true, relay: true)
         };
     private static readonly Regex AddressPattern = new(
         @"\A(DM|EM|FM|ZF|TM|CM|VM|MR|LR|CR|VB|R|B|W)([0-9A-F]+)\z",
-        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+        RegexOptions.CultureInvariant);
 
     private readonly DeviceDefinition _definition;
     public string Device { get; }
@@ -44,7 +58,7 @@ public sealed class HostLinkAddress
 
     public static HostLinkAddress Parse(string address)
     {
-        ArgumentNullException.ThrowIfNull(address);
+        if (address is null) throw new ArgumentNullException(nameof(address));
         var match = AddressPattern.Match(address.ToUpperInvariant());
         if (!match.Success)
         {
