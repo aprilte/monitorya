@@ -12,7 +12,7 @@ public sealed class UdpHostLinkTransport : IHostLinkTransport
 
     public UdpHostLinkTransport(IPAddress plcAddress, int port = DefaultPort, TimeSpan? timeout = null)
     {
-        ArgumentNullException.ThrowIfNull(plcAddress);
+        if (plcAddress is null) throw new ArgumentNullException(nameof(plcAddress));
         if (port is < 1 or > 65535)
         {
             throw new ArgumentOutOfRangeException(nameof(port));
@@ -25,9 +25,10 @@ public sealed class UdpHostLinkTransport : IHostLinkTransport
         _endpoint = new IPEndPoint(plcAddress, port);
     }
 
-    public async Task<byte[]> ExchangeAsync(ReadOnlyMemory<byte> command, CancellationToken cancellationToken = default)
+    public async Task<byte[]> ExchangeAsync(byte[] command, CancellationToken cancellationToken = default)
     {
-        if (command.IsEmpty || command.Length > HostLinkCodec.MaximumResponseBytes || command.Span[^1] != (byte)'\r')
+        if (command is null || command.Length == 0 || command.Length > HostLinkCodec.MaximumResponseBytes
+            || command[command.Length - 1] != (byte)'\r')
         {
             throw new ArgumentException("A bounded host-link command terminated by CR is required.", nameof(command));
         }
@@ -41,8 +42,8 @@ public sealed class UdpHostLinkTransport : IHostLinkTransport
             using var linkedSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutSource.Token);
             try
             {
-                await udp.SendAsync(command, linkedSource.Token).ConfigureAwait(false);
-                var response = await udp.ReceiveAsync(linkedSource.Token).ConfigureAwait(false);
+                await WithCancellation(udp.SendAsync(command, command.Length), linkedSource.Token).ConfigureAwait(false);
+                var response = await WithCancellation(udp.ReceiveAsync(), linkedSource.Token).ConfigureAwait(false);
                 if (response.Buffer.Length > HostLinkCodec.MaximumResponseBytes)
                 {
                     throw new HostLinkProtocolException("UDP response exceeds the maximum host-link frame size.");
@@ -58,5 +59,21 @@ public sealed class UdpHostLinkTransport : IHostLinkTransport
         {
             _exchangeLock.Release();
         }
+    }
+
+    // .NET Framework / netstandard2.0 UdpClient has no cancellable APIs; the pending
+    // operation is abandoned here and aborted when the socket is disposed.
+    private static async Task<T> WithCancellation<T>(Task<T> task, CancellationToken cancellationToken)
+    {
+        var cancelled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using (cancellationToken.Register(() => cancelled.TrySetResult(true)))
+        {
+            if (await Task.WhenAny(task, cancelled.Task).ConfigureAwait(false) != task)
+            {
+                _ = task.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
+                throw new OperationCanceledException(cancellationToken);
+            }
+        }
+        return await task.ConfigureAwait(false);
     }
 }

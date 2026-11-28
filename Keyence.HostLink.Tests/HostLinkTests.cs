@@ -105,12 +105,12 @@ public sealed class HostLinkTests
         using var testTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var peer = Task.Run(async () =>
         {
-            var read = await server.ReceiveAsync(testTimeout.Token);
+            var read = await Receive(server, testTimeout.Token);
             Assert.Equal("RDS DM200.S 3\r", Text(read.Buffer));
-            await server.SendAsync(Bytes("+15025 -25400 +00000\r\n"), read.RemoteEndPoint, testTimeout.Token);
-            var write = await server.ReceiveAsync(testTimeout.Token);
+            await Send(server, "+15025 -25400 +00000\r\n", read.RemoteEndPoint);
+            var write = await Receive(server, testTimeout.Token);
             Assert.Equal("WRS DM200.S 2 -32768 +32767\r", Text(write.Buffer));
-            await server.SendAsync(Bytes("OK\r\n"), write.RemoteEndPoint, testTimeout.Token);
+            await Send(server, "OK\r\n", write.RemoteEndPoint);
         });
         var client = new KeyenceHostLinkClient(new UdpHostLinkTransport(endpoint.Address, endpoint.Port));
         Assert.Equal(new long[] { 15025, -25400, 0 }, await client.ReadAsync("DM200", 3, HostLinkDataFormat.Int16, testTimeout.Token));
@@ -127,15 +127,15 @@ public sealed class HostLinkTests
         var transport = new UdpHostLinkTransport(endpoint.Address, endpoint.Port, TimeSpan.FromMilliseconds(200));
         var client = new KeyenceHostLinkClient(transport);
         var writeTask = client.WriteAsync("DM0", [1], cancellationToken: testTimeout.Token);
-        var first = await server.ReceiveAsync(testTimeout.Token);
+        var first = await Receive(server, testTimeout.Token);
         await Assert.ThrowsAsync<TimeoutException>(() => writeTask);
 
         var readTask = client.ReadAsync("DM0", 1, cancellationToken: testTimeout.Token);
-        var second = await server.ReceiveAsync(testTimeout.Token);
+        var second = await Receive(server, testTimeout.Token);
         Assert.StartsWith("RDS ", Text(second.Buffer));
         Assert.NotEqual(first.RemoteEndPoint, second.RemoteEndPoint);
-        await server.SendAsync(Bytes("OK\r\n"), first.RemoteEndPoint, testTimeout.Token);
-        await server.SendAsync(Bytes("00042\r\n"), second.RemoteEndPoint, testTimeout.Token);
+        await Send(server, "OK\r\n", first.RemoteEndPoint);
+        await Send(server, "00042\r\n", second.RemoteEndPoint);
         Assert.Equal(new long[] { 42 }, await readTask);
     }
 
@@ -159,16 +159,16 @@ public sealed class HostLinkTests
         using var testTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var client = new KeyenceHostLinkClient(new UdpHostLinkTransport(endpoint.Address, endpoint.Port));
         var firstTask = client.ReadAsync("DM0", 1, cancellationToken: testTimeout.Token);
-        var first = await server.ReceiveAsync(testTimeout.Token);
+        var first = await Receive(server, testTimeout.Token);
         var secondTask = client.ReadAsync("DM1", 1, cancellationToken: testTimeout.Token);
 
         Assert.Equal("RDS DM0.U 1\r", Text(first.Buffer));
         Assert.False(secondTask.IsCompleted);
         Assert.Equal(0, server.Available);
-        await server.SendAsync(Bytes("00010\r\n"), first.RemoteEndPoint, testTimeout.Token);
-        var second = await server.ReceiveAsync(testTimeout.Token);
+        await Send(server, "00010\r\n", first.RemoteEndPoint);
+        var second = await Receive(server, testTimeout.Token);
         Assert.Equal("RDS DM1.U 1\r", Text(second.Buffer));
-        await server.SendAsync(Bytes("00020\r\n"), second.RemoteEndPoint, testTimeout.Token);
+        await Send(server, "00020\r\n", second.RemoteEndPoint);
         Assert.Equal(new long[] { 10 }, await firstTask);
         Assert.Equal(new long[] { 20 }, await secondTask);
     }
@@ -182,9 +182,9 @@ public sealed class HostLinkTests
         using var testTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var client = new KeyenceHostLinkClient(new UdpHostLinkTransport(endpoint.Address, endpoint.Port));
         var readTask = client.ReadAsync("DM0", 1, cancellationToken: testTimeout.Token);
-        var request = await server.ReceiveAsync(testTimeout.Token);
-        await otherPeer.SendAsync(Bytes("65535\r\n"), request.RemoteEndPoint, testTimeout.Token);
-        await server.SendAsync(Bytes("00042\r\n"), request.RemoteEndPoint, testTimeout.Token);
+        var request = await Receive(server, testTimeout.Token);
+        await Send(otherPeer, "65535\r\n", request.RemoteEndPoint);
+        await Send(server, "00042\r\n", request.RemoteEndPoint);
         Assert.Equal(new long[] { 42 }, await readTask);
     }
 
@@ -196,9 +196,23 @@ public sealed class HostLinkTests
         using var testTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var client = new KeyenceHostLinkClient(new UdpHostLinkTransport(endpoint.Address, endpoint.Port));
         var writeTask = client.WriteAsync("DM0", [1], cancellationToken: testTimeout.Token);
-        var request = await server.ReceiveAsync(testTimeout.Token);
-        await server.SendAsync(Bytes("E4\r\n"), request.RemoteEndPoint, testTimeout.Token);
+        var request = await Receive(server, testTimeout.Token);
+        await Send(server, "E4\r\n", request.RemoteEndPoint);
         Assert.Equal("E4", (await Assert.ThrowsAsync<HostLinkPlcException>(() => writeTask)).ErrorCode);
+    }
+
+    private static async Task<UdpReceiveResult> Receive(UdpClient udp, CancellationToken cancellationToken)
+    {
+        var receive = udp.ReceiveAsync();
+        var completed = await Task.WhenAny(receive, Task.Delay(Timeout.Infinite, cancellationToken));
+        if (completed != receive) throw new TimeoutException("Test peer did not receive a datagram.");
+        return await receive;
+    }
+
+    private static Task Send(UdpClient udp, string text, IPEndPoint endpoint)
+    {
+        var bytes = Bytes(text);
+        return udp.SendAsync(bytes, bytes.Length, endpoint);
     }
 
     private static string Text(byte[] bytes) => Encoding.ASCII.GetString(bytes);

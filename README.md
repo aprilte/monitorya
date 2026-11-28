@@ -10,6 +10,16 @@ PC上で起動し、ブラウザーからPLCの値を確認する読み取り専
 
 設定と最大5,000周期分のグラフ履歴は、ユーザーのローカルアプリデータ内にSQLiteで保存されます。保存場所は `MONITORYA_DATA_DIR` 環境変数で変更できます。
 
+### .NETが入っていないPCへの配布
+
+開発PCで次のコマンドを実行すると、.NETランタイムを同梱した `Monitorya.exe` が作成されます（約100MB）。配布先PCには.NET 9のインストールは不要で、.NET Framework 4.8だけのWindows 10/11 x64でも動作します。
+
+```powershell
+dotnet publish .\Monitorya.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o .\publish
+```
+
+`publish` フォルダー（`Monitorya.exe` と `wwwroot`）ごとコピーし、`Monitorya.exe --urls http://127.0.0.1:5080` のように起動します。
+
 ## 機能
 
 - PLCごとの読取範囲設定（各PLC最大8枠、1枠1〜500ワード）
@@ -23,7 +33,7 @@ PC上で起動し、ブラウザーからPLCの値を確認する読み取り専
 
 ## KEYENCE上位リンク通信ライブラリ
 
-`Keyence.HostLink` はUI・SQLite・ASP.NET Coreに依存しない.NET 9クラスライブラリです。他ソフトでは `Keyence.HostLink\Keyence.HostLink.csproj` をプロジェクト参照して利用できます。提供された「上位リンク通信マニュアル」（KVシリーズ EtherNet/IP機能、8章）の8-3〜8-7、8-17〜8-25に基づき、**RDS／WRSだけ**を実装しています。マニュアルPDF自体はリポジトリに含めません。
+`Keyence.HostLink` はUI・SQLite・ASP.NET Coreに依存しない.NET Standard 2.0クラスライブラリです（外部パッケージ依存なし）。**.NET Framework 4.8**（4.6.1以降）と.NET 9以降のどちらのソフトからも利用でき、テストも両方で実行しています。他ソフトでは `Keyence.HostLink\Keyence.HostLink.csproj` をプロジェクト参照するか、ビルドした `Keyence.HostLink.dll` を参照して利用できます。提供された「上位リンク通信マニュアル」（KVシリーズ EtherNet/IP機能、8章）の8-3〜8-7、8-17〜8-25に基づき、**RDS／WRSだけ**を実装しています。マニュアルPDF自体はリポジトリに含めません。
 
 ```csharp
 using System.Net;
