@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1d3557">
+  <title>monitorya | PLCモニター</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#monitor">monitorya</a>
+    <nav class="topnav" aria-label="メインメニュー">
+      <a href="#monitor" data-view="monitor">モニター</a>
+      <a href="#graph" data-view="graph">グラフ</a>
+      <a href="#settings/plc" data-view="settings">設定</a>
+    </nav>
+    <div class="top-status">
+      <span class="sim-badge"><span class="dot"></span>疑似PLCモード</span>
+      <span class="read-only">読み取り専用</span>
+      <time id="header-time">--</time>
+    </div>
+  </header>
+  <div class="app-body">
+    <aside id="settings-sidebar" class="sidebar" hidden>
+      <h2>設定</h2>
+      <a href="#settings/plc" data-view="settings" data-section="plc">PLC・読取範囲</a>
+      <a href="#settings/display" data-view="settings" data-section="display">表示デバイス</a>
+      <a href="#settings/graph" data-view="settings" data-section="graph">グラフデバイス</a>
+    </aside>
+    <main id="main-content" tabindex="-1"></main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
